@@ -1,1 +1,54 @@
-
+name: Bangun APK TV
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+permissions:
+  contents: write          # untuk menerbitkan rilis (tempat APK diunduh)
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Siapkan kunci tanda tangan
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Secret KEYSTORE_BASE64 dan KEYSTORE_PASSWORD belum diisi. Lihat PETUNJUK-TV.md bagian 'Kunci tanda tangan'."
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/takmir.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/takmir.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+      - name: Bangun APK
+        # Server unduhan kadang menolak sementara (429). Langkah ini mengulang otomatis sampai 4 kali.
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do
+            if ./gradlew assembleRelease --no-daemon --refresh-dependencies -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000; then
+              exit 0
+            fi
+            echo "::warning::Percobaan $i gagal, mengulang setelah jeda..."
+            sleep $((i * 90))
+          done
+          echo "::error::Gagal setelah 4 percobaan. Tunggu 10-15 menit lalu jalankan ulang (Re-run all jobs)."
+          exit 1
+      - name: Siapkan berkas APK
+        run: cp app/build/outputs/apk/release/app-release.apk TV-Masjid-Al-Uswah.apk
+      - name: Terbitkan rilis (tautan unduh APK terbaru)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep '^versiDasar=' gradle.properties | cut -d= -f2)
+          TAG="v${V}.${{ github.run_number }}"
+          gh release create "$TAG" TV-Masjid-Al-Uswah.apk \
+            --title "TV Masjid Al-Uswah ${V}.${{ github.run_number }}" \
+            --notes "Pasang langsung di atas aplikasi lama (tidak perlu dihapus)." \
+            --latest
