@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -82,6 +83,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Jembatan(), "AndroidTV");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String u) {
+                super.onPageFinished(v, u);
+                String h = Uri.parse(u == null ? "" : u).getHost();
+                if (h != null && h.endsWith("google.com")) v.evaluateJavascript(SKRIP_SPANDUK, null);   // web app /exec langsung
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r != null && r.isForMainFrame() && "online".equals(mode)) { bukaSalinanAtauPesan(); }
             }
@@ -94,6 +100,21 @@ public class MainActivity extends Activity {
         if (online()) muatOnline(); else bukaSalinanAtauPesan();
         ui.postDelayed(ulangOnline, JEDA_ULANG_MS);
     }
+
+    /** Menyembunyikan spanduk bawaan Apps Script ("dibuat oleh pengguna Google Apps Script") di halaman /exec. */
+    private static final String SKRIP_SPANDUK =
+        "(function(){if(window.__sp)return;window.__sp=1;"
+        + "var re=/(dibuat oleh pengguna|created by another|bukan oleh Google|not by Google)/i;"
+        + "function cari(){var n=document.body?document.body.getElementsByTagName('*'):[];"
+        + "for(var i=0;i<n.length;i++){var e=n[i],t=e.tagName;"
+        + "if(t==='IFRAME'||t==='SCRIPT'||t==='STYLE'||e.getAttribute('data-sp'))continue;"
+        + "if(e.children.length>4||e.querySelector('iframe'))continue;"
+        + "var x=e.textContent||'';"
+        + "if(x.length<400&&re.test(x)){var w=e;"
+        + "while(w.parentElement&&w.parentElement!==document.body&&!w.parentElement.querySelector('iframe')&&(w.parentElement.textContent||'').length<500)w=w.parentElement;"
+        + "w.setAttribute('data-sp','1');w.style.setProperty('display','none','important');}}}"
+        + "cari();try{new MutationObserver(cari).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
+        + "setTimeout(cari,800);setTimeout(cari,2500);})();";
 
     // ---------- Pemuatan ----------
     private String alamat() { return pref.getString("url", getString(R.string.url_tv)); }
