@@ -48,7 +48,13 @@ jobs:
         run: |
           V=$(grep '^versiDasar=' gradle.properties | cut -d= -f2)
           TAG="v${V}.${{ github.run_number }}"
-          gh release create "$TAG" TV-Masjid-Al-Uswah.apk \
-            --title "TV Masjid Al-Uswah ${V}.${{ github.run_number }}" \
-            --notes "Pasang langsung di atas aplikasi lama (tidak perlu dihapus)." \
-            --latest
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Rilis sudah ada (mis. proses dijalankan ulang): cukup unggah/timpa APK-nya.
+            gh release upload "$TAG" TV-Masjid-Al-Uswah.apk --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" TV-Masjid-Al-Uswah.apk \
+              --title "TV Masjid Al-Uswah ${V}.${{ github.run_number }}" \
+              --notes "Pasang langsung di atas aplikasi lama (tidak perlu dihapus)." \
+              --latest
+          fi
