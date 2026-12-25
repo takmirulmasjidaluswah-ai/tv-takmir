@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">TV Masjid Al-Uswah</string>
+    <!-- Halaman TV Display (web app Apps Script /exec + ?page=tvdisplay). Bisa diganti dari menu aplikasi. -->
+    <string name="url_tv" translatable="false">https://script.google.com/macros/s/AKfycbzhktb2wUci45VdK0qhbKqzBBb47XyBc12isTSBkWIp0EuvqbTMcL1Xci4_CAPuECI/exec?page=tvdisplay</string>
+</resources>

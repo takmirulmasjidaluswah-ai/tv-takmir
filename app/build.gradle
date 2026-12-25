@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Di GitHub Actions nomor pembangunan (GITHUB_RUN_NUMBER) naik otomatis sehingga setiap APK baru
+// memiliki versionCode lebih tinggi dan bisa langsung menimpa aplikasi lama.
+def nomor = System.getenv('GITHUB_RUN_NUMBER')
+def versiDasar = project.findProperty('versiDasar') ?: '1.0'
+
+android {
+    namespace 'id.takmir.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "id.takmir.tv"
+        minSdk 24
+        targetSdk 34
+        versionCode nomor ? (1000 + nomor.toInteger()) : 1
+        versionName nomor ? (versiDasar + '.' + nomor) : versiDasar
+    }
+
+    // Kunci tanda tangan TETAP (GitHub Secrets). Tanpa kunci yang sama, Android menolak pembaruan.
+    signingConfigs {
+        rilis {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'takmir'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (System.getenv('KEYSTORE_FILE')) signingConfig signingConfigs.rilis
+        }
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('KEYSTORE_FILE') ? signingConfigs.rilis : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+// Tanpa dependensi tambahan: hanya API bawaan Android.
