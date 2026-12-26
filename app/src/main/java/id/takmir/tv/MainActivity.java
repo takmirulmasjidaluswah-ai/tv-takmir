@@ -15,7 +15,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.KeyEvent;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -52,6 +59,7 @@ public class MainActivity extends Activity {
     private volatile String perintah = "";
     private FileOutputStream sedangMenulis = null;
     private AlertDialog dialog = null;
+    private FrameLayout splash = null;
 
     private final Runnable ulangOnline = new Runnable() {
         @Override public void run() {
@@ -66,7 +74,10 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0A3328);
-        setContentView(web);
+        FrameLayout dasar = new FrameLayout(this);
+        dasar.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(dasar);
+        pasangSplash(dasar);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -85,6 +96,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) {
                 super.onPageFinished(v, u);
+                if (u != null && (u.startsWith("file:") || u.startsWith("data:") || u.equals("about:blank"))) ui.postDelayed(new Runnable() { @Override public void run() { tutupSplash(); } }, 800);
                 String h = Uri.parse(u == null ? "" : u).getHost();
                 if (h != null && h.endsWith("google.com")) v.evaluateJavascript(SKRIP_SPANDUK, null);   // web app /exec langsung
             }
@@ -115,6 +127,54 @@ public class MainActivity extends Activity {
         + "w.setAttribute('data-sp','1');w.style.setProperty('display','none','important');}}}"
         + "cari();try{new MutationObserver(cari).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
         + "setTimeout(cari,800);setTimeout(cari,2500);})();";
+
+    // ---------- Layar pembuka asli (menutupi jeda sebelum halaman TV tampil) ----------
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private void pasangSplash(FrameLayout dasar) {
+        splash = new FrameLayout(this);
+        splash.setBackgroundColor(0xFF0A3328);
+        LinearLayout kol = new LinearLayout(this);
+        kol.setOrientation(LinearLayout.VERTICAL);
+        kol.setGravity(Gravity.CENTER);
+        FrameLayout lingkar = new FrameLayout(this);
+        GradientDrawable bulat = new GradientDrawable();
+        bulat.setShape(GradientDrawable.OVAL);
+        bulat.setColor(0xFFFFFFFF);
+        bulat.setStroke(dp(4), 0xFFE8BE54);
+        lingkar.setBackground(bulat);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher_foreground);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        lingkar.addView(logo, new FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER));
+        kol.addView(lingkar, new LinearLayout.LayoutParams(dp(176), dp(176)));
+        TextView t = new TextView(this);
+        t.setText("TV Masjid Al-Uswah");
+        t.setTextColor(0xFFE8BE54);
+        t.setTextSize(26);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(22), 0, 0);
+        kol.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView t2 = new TextView(this);
+        t2.setText("Memuat tampilan\u2026");
+        t2.setTextColor(0xCCFFFFFF);
+        t2.setTextSize(16);
+        t2.setGravity(Gravity.CENTER);
+        t2.setPadding(0, dp(8), 0, 0);
+        kol.addView(t2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        splash.addView(kol, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        dasar.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ui.postDelayed(new Runnable() { @Override public void run() { tutupSplash(); } }, 20000);   // pengaman
+    }
+
+    private void tutupSplash() {
+        final FrameLayout sp = splash;
+        if (sp == null) return;
+        splash = null;
+        sp.animate().alpha(0f).setDuration(400).withEndAction(new Runnable() {
+            @Override public void run() { ViewGroup p = (ViewGroup) sp.getParent(); if (p != null) p.removeView(sp); }
+        }).start();
+    }
 
     // ---------- Pemuatan ----------
     private String alamat() { return pref.getString("url", getString(R.string.url_tv)); }
@@ -275,6 +335,8 @@ public class MainActivity extends Activity {
                 return ok;
             } catch (Exception e) { sedangMenulis = null; return false; }
         }
+
+        @JavascriptInterface public void splashSelesai() { ui.post(new Runnable() { @Override public void run() { tutupSplash(); } }); }
 
         @JavascriptInterface public int umurSnapshotJam() { return (int) umurJam(); }
 
