@@ -60,6 +60,9 @@ public class MainActivity extends Activity {
     private FileOutputStream sedangMenulis = null;
     private AlertDialog dialog = null;
     private FrameLayout splash = null;
+    private FrameLayout dasar = null;
+    private WebView liveWeb = null;
+    private String liveUrl = "";
 
     private final Runnable ulangOnline = new Runnable() {
         @Override public void run() {
@@ -74,7 +77,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0A3328);
-        FrameLayout dasar = new FrameLayout(this);
+        dasar = new FrameLayout(this);
         dasar.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(dasar);
         pasangSplash(dasar);
@@ -127,6 +130,70 @@ public class MainActivity extends Activity {
         + "w.setAttribute('data-sp','1');w.style.setProperty('display','none','important');}}}"
         + "cari();try{new MutationObserver(cari).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
         + "setTimeout(cari,800);setTimeout(cari,2500);})();";
+
+
+    // ---------- Siaran langsung berupa halaman web: WebView kedua di atas panel media, dijalankan otomatis ----------
+    /** Dipakai TV Display untuk halaman siaran biasa (mis. situs live Mekah): memilih "Siaran 1", menekan play, video memenuhi panel. */
+    private static final String SKRIP_LIVE = ""
+        + "(function(){\n"
+        + " if(window.__lv)return; window.__lv=1;\n"
+        + " var st=document.createElement('style'); st.textContent='html,body{background:#000!important;overflow:hidden!important}';\n"
+        + " (document.head||document.documentElement).appendChild(st);\n"
+        + " function klik(e){try{e.click();}catch(x){}}\n"
+        + " var sudah=false;\n"
+        + " function pilih(){ if(sudah)return; var n=document.querySelectorAll('a,button,li,span,div,label');\n"
+        + "  for(var i=0;i<n.length;i++){ var e=n[i]; if(e.children.length>2)continue;\n"
+        + "   var t=(e.textContent||'').replace(/\\s+/g,' ').trim(); if(/^siaran\\s*1$/i.test(t)){ klik(e); sudah=true; return; } } }\n"
+        + " function besar(el){ var s=el.style, p=[['position','fixed'],['left','0'],['top','0'],['width','100vw'],['height','100vh'],['z-index','2147483647'],['background','#000'],['max-width','none'],['max-height','none'],['margin','0'],['border','0']];\n"
+        + "  for(var i=0;i<p.length;i++){ s.setProperty(p[i][0],p[i][1],'important'); } }\n"
+        + " function mainkan(v){ try{ v.muted=false; v.volume=1; var r=v.play(); if(r&&r.catch){ r.catch(function(){ try{ v.muted=true; v.play(); }catch(e){} }); } }catch(e){} }\n"
+        + " function putar(){ var v=document.querySelectorAll('video'), jalan=false;\n"
+        + "  for(var i=0;i<v.length;i++){ if(!v[i].paused&&v[i].readyState>2)jalan=true; else mainkan(v[i]); besar(v[i]); try{v[i].style.setProperty('object-fit','contain','important');}catch(e){} }\n"
+        + "  var f=document.querySelectorAll('iframe'); for(var j=0;j<f.length;j++){ if(/youtube|player|embed|live|stream|video/i.test(f[j].src||'')) besar(f[j]); }\n"
+        + "  if(!jalan){ ['.vjs-big-play-button','.jw-icon-display','.plyr__control--overlaid','.play-button','.btn-play','[aria-label*=\"play\" i]','[title*=\"play\" i]'].forEach(function(q){\n"
+        + "   try{ var l=document.querySelectorAll(q); for(var k=0;k<l.length;k++)klik(l[k]); }catch(e){} }); } }\n"
+        + " setInterval(function(){ pilih(); putar(); },1500);\n"
+        + "})();\n";
+
+    private void tampilLive(String url, int x, int y, int w, int h) {
+        if (url == null || !url.startsWith("https://") || w < 50 || h < 50 || dasar == null) return;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.leftMargin = x; lp.topMargin = y;
+        if (liveWeb == null) {
+            liveWeb = new WebView(this);
+            liveWeb.setBackgroundColor(0xFF000000);
+            liveWeb.setFocusable(false);
+            liveWeb.setFocusableInTouchMode(false);
+            WebSettings ls = liveWeb.getSettings();
+            ls.setJavaScriptEnabled(true);
+            ls.setDomStorageEnabled(true);
+            ls.setMediaPlaybackRequiresUserGesture(false);
+            ls.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            ls.setUserAgentString(ls.getUserAgentString().replace("; wv", ""));
+            CookieManager.getInstance().setAcceptThirdPartyCookies(liveWeb, true);
+            liveWeb.setWebChromeClient(new WebChromeClient());
+            liveWeb.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView v, String u) {
+                    super.onPageFinished(v, u);
+                    if (u != null && u.startsWith("https://")) v.evaluateJavascript(SKRIP_LIVE, null);
+                }
+            });
+            dasar.addView(liveWeb, lp);
+        } else {
+            liveWeb.setLayoutParams(lp);
+        }
+        liveWeb.setVisibility(View.VISIBLE);
+        liveWeb.onResume();
+        if (!url.equals(liveUrl)) { liveUrl = url; liveWeb.loadUrl(url); }
+    }
+
+    private void hentikanLive() {
+        liveUrl = "";
+        if (liveWeb == null) return;
+        liveWeb.setVisibility(View.GONE);
+        liveWeb.loadUrl("about:blank");
+    }
 
     // ---------- Layar pembuka asli (menutupi jeda sebelum halaman TV tampil) ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -296,6 +363,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         try { if (sedangMenulis != null) sedangMenulis.close(); } catch (Exception ignore) { }
+        if (liveWeb != null) { liveWeb.destroy(); liveWeb = null; }
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }
@@ -336,6 +404,10 @@ public class MainActivity extends Activity {
             } catch (Exception e) { sedangMenulis = null; return false; }
         }
 
+        @JavascriptInterface public void live(final String url, final int x, final int y, final int w, final int h) {
+            ui.post(new Runnable() { @Override public void run() { tampilLive(url, x, y, w, h); } });
+        }
+        @JavascriptInterface public void liveStop() { ui.post(new Runnable() { @Override public void run() { hentikanLive(); } }); }
         @JavascriptInterface public void splashSelesai() { ui.post(new Runnable() { @Override public void run() { tutupSplash(); } }); }
 
         @JavascriptInterface public int umurSnapshotJam() { return (int) umurJam(); }
